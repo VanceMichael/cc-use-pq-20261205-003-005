@@ -25,7 +25,9 @@ npm run acceptance
 - 通过的未来价目形成业主告知。业主可读取 `/v1/notices` 并用 `notice-receive` 确认。账务用 `/v1/bill-preview` 预览；`bill-issue` 必须带本期有效价目。
 - 业主可用 `issue-open`、`issue-note`、`issue-evidence` 补充异议。未决金额不再催缴，独立复核用 `issue-conclude` 录已确认决定。
 - `payment` 可将同一收款分配到同一业主的多张账单。`refund` 引用原收款及账单。分期方案由账务提出，业主根据当前余额确认。柜台提醒以实际到期份额为准。
-- `bank-import` 接受本期的合成到账或已退流水，`bank-match` 补核已有柜台凭单。`statement-close` 冻结闭开区间内的往来。
+- 银行报告原到账发生部分冲销时用 `payment-reverse` 登记：须给出方向 `out`、冲销金额与银行依据，并指明原收款或可证明的账单分摊。只扣该账单尚未被真实退款或已冲销的原实收份额；超额、方向不符或无法唯一识别原凭据的一律以 `pending` 留待核对，不落账、不推给其他账期。原收款与已封存月结保持原样，账单净收按 `paid - refunded - reversed` 回查。
+- `bank-import` 接受本期的合成到账或已退流水，`bank-match` 补核已有柜台凭单，`bank-repost` 把银行重复补递的旧凭单登记为重复（不计入当天真实资金）。`statement-close` 冻结闭开区间内的往来。
+
 - 两岗确认服务计划后方可观察。`inspection-record` 登记实际现场发现；分办、回报、再核验各自留据。
 
-常用公开给已认证人员的查询包括 `/v1/home`、`/v1/invoices`、`/v1/invoice/<账单>`、`/v1/proposal/<议案>`、`/v1/issue/<异议>`、`/v1/terms/<账单>`、`/v1/payment/<收款>`、`/v1/statement/<对账>`。值守人员可用 `/v1/collection-desk`、`/v1/aging`、`/v1/cash-exposure`、`/v1/service-scorecard` 与 `/v1/history` 核对进度。流水查询的上界 `until` 不包含在范围内。可运行的业务请求见 `tests/acceptance.ts`。
+常用公开给已认证人员的查询包括 `/v1/home`、`/v1/invoices`、`/v1/invoice/<账单>`、`/v1/proposal/<议案>`、`/v1/issue/<异议>`、`/v1/terms/<账单>`、`/v1/payment/<收款>`、`/v1/reversal/<冲销>`、`/v1/reverse-room/<收款>`、`/v1/statement/<对账>`。值守人员可用 `/v1/collection-desk`、`/v1/aging`、`/v1/cash-exposure`、`/v1/service-scorecard` 与 `/v1/history` 核对进度。流水查询的上界 `until` 不包含在范围内。可运行的业务请求见 `tests/acceptance.ts`。

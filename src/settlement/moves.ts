@@ -42,7 +42,10 @@ export function returnMoney(book:Book,ctx:Action,raw:unknown) {
   insist(source&&receipt.holder===invoice.holder,'refund-source','这一收款没有分配给该账单');
   const amount=money(d.amount,'实退额');
   const ledger=ledgerFor(book,invoice);
-  const used=sum(ledger.refunds.filter(v=>v.receipt===receipt.id),r=>r.amount);
+  const returned=sum(ledger.refunds.filter(v=>v.receipt===receipt.id),r=>r.amount);
+  const reversed=sum(ledger.reversals.filter(v=>v.receipt===receipt.id),r=>
+    sum(r.allocations.filter(a=>a.invoice===invoice.id),a=>a.amount));
+  const used=returned+reversed;
   insist(amount<=ledger.surplus&&used+amount<=source.amount,'refund-limit','超过当前可退额或原凭单余额');
   const reference=id(d.reference,'实际退款凭单');
   const prior=book.rows('refunds',receipt.estate);
@@ -63,9 +66,13 @@ export function creditRoom(book:Book,ctx:Action,bill:string) {
     credit:ledger.credited,
     excess:ledger.surplus,
     refunds:ledger.refunds.map(r=>({id:r.id,amount:r.amount,receipt:r.receipt,at:r.at})),
+    reversals:ledger.reversals.map(r=>({id:r.id,amount:sum(r.allocations.filter(a=>a.invoice===bill),a=>a.amount),
+      receipt:r.receipt,at:r.at,reference:r.reference})),
     sources:ledger.receipts.map(r=>{
       const portion=r.allocations.find(a=>a.invoice===bill)?.amount??0;
-      const returned=sum(ledger.refunds.filter(f=>f.receipt===r.id),f=>f.amount);
+      const returned=sum(ledger.refunds.filter(f=>f.receipt===r.id),f=>f.amount)+
+        sum(ledger.reversals.filter(f=>f.receipt===r.id),f=>
+          sum(f.allocations.filter(a=>a.invoice===bill),a=>a.amount));
       return {
         id:r.id,
         channel:r.channel,
@@ -82,10 +89,14 @@ export function receiptDetail(book:Book,ctx:Action,value:string) {
   insist(ctx.actor.role==='cashier'||ctx.actor.role==='manager'||ctx.actor.id===receipt.holder,
     'receipt-scope','无权查看这一收款凭单',403);
   const refunds=book.rows('refunds',receipt.estate).filter(x=>x.receipt===receipt.id);
+  const reversals=book.rows('reversals',receipt.estate).filter(x=>x.receipt===receipt.id&&x.state==='applied');
   const items=receipt.allocations.map(row=>{
     const invoice=book.get('invoices',row.invoice);
     const sumRefund=sum(refunds.filter(x=>x.invoice===row.invoice),x=>x.amount);
-    return {invoice:row.invoice,unit:invoice.unit,month:invoice.month,amount:row.amount,returned:sumRefund};
+    const sumReversal=sum(reversals.filter(x=>x.allocations.some(a=>a.invoice===row.invoice)),
+      x=>sum(x.allocations.filter(a=>a.invoice===row.invoice),a=>a.amount));
+    return {invoice:row.invoice,unit:invoice.unit,month:invoice.month,amount:row.amount,
+      returned:sumRefund,reversed:sumReversal};
   });
   return {
     id:receipt.id,
@@ -93,7 +104,7 @@ export function receiptDetail(book:Book,ctx:Action,value:string) {
     amount:receipt.amount,
     channel:receipt.channel,
     reference:receipt.reference,
-    totalReturned:sum(refunds,r=>r.amount),
+    totalReturned:sum(refunds,r=>r.amount)+sum(reversals,r=>r.amount),
     items
   };
 }

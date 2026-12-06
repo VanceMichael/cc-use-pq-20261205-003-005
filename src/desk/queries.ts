@@ -10,6 +10,7 @@ import {mailbox,reminderDesk} from './reminders.js';
 import {ledgerFor,residentBill} from '../billing/position.js';
 import {caseDetail,triage} from '../cases/objections.js';
 import {channels,creditRoom,receiptDetail} from '../settlement/moves.js';
+import {reversalDetail,reversalRoom} from '../settlement/reversals.js';
 import {cashDesk} from '../settlement/reconcile.js';
 import {monthlyBoard,totals} from '../settlement/statements.js';
 import {serviceScorecard} from '../services/scorecard.js';
@@ -123,6 +124,8 @@ export function query(book:Book,ctx:Action,route:string[],params:URLSearchParams
     if (name==='terms') return arrangements(book,ctx,arg);
     if (name==='refund-room') return creditRoom(book,ctx,arg);
     if (name==='payment') return receiptDetail(book,ctx,arg);
+    if (name==='reverse-room') return reversalRoom(book,ctx,arg);
+    if (name==='reversal') return reversalDetail(book,ctx,arg);
     if (name==='statement') {
       permit(ctx.actor,'manager','cashier','reviewer');
       return scoped(book,'statements',arg,estate);

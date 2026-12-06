@@ -165,6 +165,23 @@ export interface Refund {
   at:number;
   by:string;
 }
+// A bank-reported reversal of (part of) an original receipt.  The original
+// receipt is never rewritten; the reversal carries the provable split and
+// only applied reversals reduce a bill's collected amount.
+export interface Reversal {
+  id:string;
+  estate:string;
+  receipt:string|null;
+  bank:string|null;
+  channel:PayMethod;
+  reference:string;
+  amount:number;
+  allocations:Allocation[];
+  state:'applied'|'pending';
+  reason:string|null;
+  at:number;
+  by:string;
+}
 export interface BillingRun {
   id:string;
   estate:string;
@@ -181,6 +198,7 @@ export interface StatementEntry {
   collected:number;
   credited:number;
   refunded:number;
+  reversed:number;
   due:number;
   surplus:number;
   openHeld:number;
@@ -194,6 +212,7 @@ export interface Statement {
   payment:number;
   refund:number;
   credit:number;
+  reversal:number;
   frozenAt:number;
   by:string;
 }
@@ -213,10 +232,14 @@ export interface BankEntry {
   reference:string;
   receipt:string|null;
   refund:string|null;
+  reversal:string|null;
   status:'matched'|'pending'|'difference';
   direction:'in'|'out';
   amount:number;
   reason:string|null;
+  // Set when the same channel/reference/direction/amount was already accepted,
+  // i.e. the bank re-delivered an old voucher rather than a new movement.
+  duplicateOf:string|null;
   arrivedAt:number;
   matchedAt:number|null;
 }
@@ -318,6 +341,7 @@ export interface Models {
   receipts:Receipt;
   credits:Credit;
   refunds:Refund;
+  reversals:Reversal;
   billingRuns:BillingRun;
   statements:Statement;
   notes:CaseNote;

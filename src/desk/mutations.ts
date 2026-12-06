@@ -9,7 +9,8 @@ import {markReceived} from '../governance/notices.js';
 import {issue} from '../billing/issuance.js';
 import {addNote,cancelCase,conclude,openIssue} from '../cases/objections.js';
 import {payment,returnMoney} from '../settlement/moves.js';
-import {importBank,rematch} from '../settlement/reconcile.js';
+import {importBank,rematch,repostBank} from '../settlement/reconcile.js';
+import {reverseReceipt} from '../settlement/reversals.js';
 import {closeBooks} from '../settlement/statements.js';
 import {activatePlan,discardPlan,draftPlan} from '../services/plans.js';
 import {assign,linkObservation,observe,performFollowUp,reviewFollowUp} from '../services/inspection.js';
@@ -121,7 +122,17 @@ export function actions(book:Book,ctx:Action,name:string,raw:unknown,people:Read
       const result=rematch(book,ctx,raw);
       return {subject:result.id,result,history:{receipt:result.receipt,refund:result.refund,state:result.status}};
     }
-    case 'statement-close': {
+    case 'bank-repost': {
+      const result=repostBank(book,ctx,raw);
+      return {subject:result.id,result,history:{original:result.duplicateOf,reference:result.reference,
+        direction:result.direction,amount:result.amount}};
+    }
+    case 'payment-reverse': {
+      const result=reverseReceipt(book,ctx,raw);
+      return {subject:result.receipt??ctx.actor.estate,result,
+        history:{receipt:result.receipt,bank:result.bank,amount:result.amount,state:result.state,
+          allocations:result.allocations}};
+    }    case 'statement-close': {
       const result=closeBooks(book,ctx,raw);
       return {subject:result.id,result,history:{from:result.from,before:result.before,payment:result.payment,refund:result.refund}};
     }

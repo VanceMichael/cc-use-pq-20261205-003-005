@@ -40,7 +40,7 @@ export function offerTerms(book:Book,ctx:Action,raw:unknown) {
     invoice:invoice.id,
     portions:slices,
     principal:current.open,
-    startingNet:current.paid-current.refunded,
+    startingNet:current.paid-current.refunded-current.reversed,
     proposedBy:ctx.actor.id,
     expires,state:'offered',confirmedAt:null,reason:null
   };
@@ -55,8 +55,8 @@ export function acceptTerms(book:Book,ctx:Action,raw:unknown) {
   insist(row.state==='offered'&&row.expires>ctx.at,'installment-outdated','方案失效或已超时');
   const bill=book.get('invoices',row.invoice);
   const current=ledgerFor(book,bill);
-  insist(current.open===row.principal&&current.paid-current.refunded===row.startingNet&&!current.held.length,
-    'installment-changed','当前应收已有变化，须重新协商');
+  insist(current.open===row.principal&&current.paid-current.refunded-current.reversed===row.startingNet&&
+    !current.held.length,'installment-changed','当前应收已有变化，须重新协商');
   return book.update('agreements',{...row,state:'active',confirmedAt:ctx.at});
 }
 
@@ -88,7 +88,9 @@ export function schedule(book:Book,invoice:Invoice,at:number) {
   if (!row) {
     return {agreement:null,rows:[],expected:invoice.dueAt<=at?p.payable:0,next:invoice.dueAt};
   }
-  let paid=Math.max(0,p.paid-p.refunded-row.startingNet);
+  // Money that has come back out — by refund or by an applied bank reversal
+  // — is not part of the net collected amount the plan credits to a term.
+  let paid=Math.max(0,p.paid-p.refunded-p.reversed-row.startingNet);
   let waived=Math.max(0,row.principal-paid-p.open);
   const applied=row.portions.map(r=>{
     const installmentPaid=Math.min(r.amount,paid);

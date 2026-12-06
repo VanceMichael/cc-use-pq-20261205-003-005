@@ -7,13 +7,16 @@ export function ledgerFor(book:Book,invoice:Invoice,before=Number.MAX_SAFE_INTEG
   const receipts=book.rows('receipts',estate).filter(r=>r.at<before&&r.allocations.some(a=>a.invoice===invoice.id));
   const credits=book.rows('credits',estate).filter(r=>r.at<before&&r.invoice===invoice.id);
   const refunds=book.rows('refunds',estate).filter(r=>r.at<before&&r.invoice===invoice.id);
+  const reversals=book.rows('reversals',estate).filter(r=>r.state==='applied'&&r.at<before&&
+    r.allocations.some(a=>a.invoice===invoice.id));
   const held=book.rows('issues',estate).filter(r=>
     r.invoice===invoice.id&&r.filedAt<before&&(r.decidedAt===null||r.decidedAt>=before));
   const paid=sum(receipts,p=>sum(p.allocations.filter(a=>a.invoice===invoice.id),a=>a.amount));
   const credited=sum(credits,c=>c.amount);
   const refunded=sum(refunds,r=>r.amount);
+  const reversed=sum(reversals,r=>sum(r.allocations.filter(a=>a.invoice===invoice.id),a=>a.amount));
   const price=invoice.amount-credited;
-  const net=paid-refunded;
+  const net=paid-refunded-reversed;
   const open=Math.max(0,price-net);
   const frozen=Math.min(open,sum(held,r=>r.held));
   return {
@@ -21,12 +24,14 @@ export function ledgerFor(book:Book,invoice:Invoice,before=Number.MAX_SAFE_INTEG
     credited,
     paid,
     refunded,
+    reversed,
+    net,
     open,
     frozen,
     payable:open-frozen,
     surplus:Math.max(0,net-price),
     held,
-    receipts,credits,refunds
+    receipts,credits,refunds,reversals
   };
 }
 
@@ -34,7 +39,7 @@ export function statementLine(book:Book,invoice:Invoice,before:number):Statement
   const line=ledgerFor(book,invoice,before);
   return {
     bill:invoice.id,holder:invoice.holder,gross:line.original,collected:line.paid,
-    credited:line.credited,refunded:line.refunded,due:line.open,
+    credited:line.credited,refunded:line.refunded,reversed:line.reversed,due:line.open,
     surplus:line.surplus,openHeld:line.frozen
   };
 }
@@ -47,6 +52,8 @@ export function residentBill(book:Book,invoice:Invoice,at:number) {
       credited:account.credited,
       paid:account.paid,
       refunded:account.refunded,
+      reversed:account.reversed,
+      net:account.net,
       open:account.open,
       frozen:account.frozen,
       payable:account.payable,
@@ -57,10 +64,14 @@ export function residentBill(book:Book,invoice:Invoice,at:number) {
       receipt:r.id,
       channel:r.channel,
       amount:r.allocations.find(a=>a.invoice===invoice.id)?.amount??0,
+      reversed:sum(account.reversals.filter(x=>x.receipt===r.id),x=>
+        sum(x.allocations.filter(a=>a.invoice===invoice.id),a=>a.amount)),
       at:r.at
     })),
     credits:account.credits.map(r=>({id:r.id,issue:r.issue,amount:r.amount,at:r.at})),
     refunds:account.refunds.map(r=>({id:r.id,receipt:r.receipt,amount:r.amount,at:r.at})),
+    reversals:account.reversals.map(r=>({id:r.id,receipt:r.receipt,bank:r.bank,
+      amount:sum(r.allocations.filter(a=>a.invoice===invoice.id),a=>a.amount),at:r.at})),
     holds:account.held.map(r=>({id:r.id,amount:r.held,filedAt:r.filedAt}))
   };
 }
